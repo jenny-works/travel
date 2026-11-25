@@ -474,9 +474,36 @@ dialog.home-modal{width:min(720px,calc(100vw - 40px));max-width:720px;max-height
 .chart-breakdown{padding:0;list-style:none;margin:0}
 .chart-breakdown li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .chart-breakdown strong{flex-shrink:0;color:var(--accent-text);font-variant-numeric:tabular-nums}
-.expense-details{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:4px 18px}
-.expense-details>summary{cursor:pointer;padding:12px 0;font-weight:700}
-.expense-details-body{display:grid;gap:14px;padding:4px 0 16px}
+/* Expense view: details on the left (compact), chart on the right */
+.record-list:has(>.expense-layout){display:block}
+.expense-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:18px;align-items:start}
+.expense-side{position:sticky;top:84px;min-width:0}
+.expense-side .expense-chart{padding:18px;border-radius:16px}
+.expense-side .chart-total{margin-top:8px}
+.expense-side .chart-row{grid-template-columns:78px minmax(0,1fr) auto;gap:8px;min-height:34px;padding:3px 6px;font-size:13px}
+.expense-side .chart-breakdown li{padding:6px 0;font-size:13px}
+.expense-side .chart-day{height:140px}
+.expense-main{min-width:0;display:grid;gap:8px}
+.expense-main-title{margin:0 0 2px;font-size:15px;color:var(--muted);font-weight:650}
+.expense-main .quick-saved-group{margin:0 0 6px}
+.expense-main .quick-saved-group>h3{font-size:13px;margin:4px 0 6px}
+.expense-main .quick-saved-list{border-radius:12px}
+.expense-main .quick-saved-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:9px 14px}
+.expense-main .quick-saved-main{grid-column:1;gap:10px;font-size:14px}
+.expense-main .quick-saved-main strong{font-weight:600}
+.expense-main .quick-saved-meta{grid-column:1;margin:0;font-size:12px}
+.expense-main .quick-saved-row .map-link,.expense-main .quick-saved-row .expense-origin,.expense-main .quick-saved-row .quick-extra,.expense-main .quick-saved-row .hint{grid-column:1;margin:0;font-size:12px}
+.expense-main .quick-saved-row .record-actions{grid-column:2;grid-row:1/span 3;margin:0;flex-wrap:nowrap;gap:4px}
+.expense-main .record-actions button{min-height:30px;padding:3px 10px;font-size:12px}
+.expense-main .record{padding:10px 14px;border-radius:12px;box-shadow:none}
+.expense-main .record h3{font-size:15px}
+.expense-main .record dl{grid-template-columns:72px minmax(0,1fr);gap:2px 10px;font-size:12px;margin:6px 0}
+.expense-main .record .record-actions{margin-top:6px}
+.expense-main .attach-thumb{width:56px;height:56px}
+@media(max-width:1100px){
+  .expense-layout{grid-template-columns:minmax(0,1fr)}
+  .expense-side{position:static;order:-1}
+}
 
 .rate-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:13px}
 .rate-row input{width:8em;min-height:40px}
@@ -2258,7 +2285,7 @@ async function saveRoute(remove){
   finally{routeBusy=false;$('routeFields').disabled=false;$('routeClose').disabled=false;}
 }
 
-let expenseCurrency='',expenseDetailsOpen=false,expenseViewActive=false,expenseChartCategory='';
+let expenseCurrency='',expenseViewActive=false,expenseChartCategory='';
 function expenseData(){
   const out=new Map();
   for(const item of entryDocs){
@@ -2339,11 +2366,11 @@ function renderExpenseCharts(){
 function decorateExpenseView(){
   if(!expenseViewActive||!entriesReady)return;
   const list=$('recordList'),children=[...list.childNodes];
-  const details=node('details',undefined,'expense-details');details.open=expenseDetailsOpen;
-  details.append(node('summary','查看明細 · '+$('recordCount').textContent));
-  details.addEventListener('toggle',()=>{if(details.isConnected)expenseDetailsOpen=details.open;});
-  const body=node('div',undefined,'expense-details-body');body.append(...children);details.append(body);
-  list.replaceChildren(renderExpenseCharts(),details);
+  const layout=node('div',undefined,'expense-layout');
+  const main=node('div',undefined,'expense-main');
+  main.append(node('h3','消費明細 · '+$('recordCount').textContent,'expense-main-title'),...children);
+  const side=node('div',undefined,'expense-side');side.append(renderExpenseCharts());
+  layout.append(main,side);list.replaceChildren(layout);
 }
 function renderEntries(){renderEntriesCore();decorateExpenseView();}
 function renderEntriesCore() {
@@ -2726,3 +2753,4 @@ start().catch(error => {
 </script>
 </body>
 </html>
+ㄒㄒ
