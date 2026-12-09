@@ -1226,7 +1226,7 @@ function openTrip(id) {
   calendarMonth='';calendarDay='';pendingRecordId=null;refreshSelectedTrip(); if(shortcutDraft)applyShortcutDraft();else switchModule('calendar',true); $('backBtn').focus({preventScroll:true});window.scrollTo(0,0);
 }
 let quickMode=false, quickRowCounter=0,quickDefaultDate='',quickDefaultCurrency='TWD';
-const quickTypes={transport:['地鐵','公車','計程車','火車','租車','其他交通'],dining:['早餐','午餐','晚餐','咖啡飲料','點心宵夜','其他餐飲'],shopping:['伴手禮','服飾','美妝藥妝','生活用品','電子用品','其他購物']};
+const quickTypes={transport:['地鐵','公車','計程車','火車','租車','機車','其他交通'],dining:['早餐','午餐','晚餐','咖啡飲料','點心宵夜','其他餐飲'],shopping:['伴手禮','服飾','美妝藥妝','生活用品','電子用品','其他購物']};
 function isQuickModule(){return activeModule==='transport' || activeModule==='dining' || activeModule==='shopping';}
 function configureQuickEntry(enabled){
   quickMode=!!enabled && isQuickModule();
@@ -2109,7 +2109,7 @@ function renderQuickRecords(items){
   $('recordList').replaceChildren(fragment);
 }
 
-const routeModes={'步行':'🚶','地鐵':'🚇','公車':'🚌','火車':'🚆','計程車':'🚕','自駕':'🚗','渡船':'⛴','其他交通':'🚐'};
+const routeModes={'步行':'🚶','地鐵':'🚇','公車':'🚌','火車':'🚆','計程車':'🚕','自駕':'🚗','機車':'🛵','渡船':'⛴','其他交通':'🚐'};
 let routeContext=null,routeBusy=false;
 function itineraryGroups(entries,filter=''){
   const groups=new Map();
@@ -2729,7 +2729,7 @@ function goHome(){
   if(selectedTripId && !abandonDraft())return;
   closeDetail();notice('');renderShortcutBanner();window.scrollTo({top:0,behavior:'smooth'});
 }
-const homeCategories={places:placeCategories,itinerary:Object.keys(homeItineraryTypes),flights:['去程','回程','轉機','其他機票'],lodging:['飯店','民宿','公寓','青年旅館','其他住宿'],transport:['地鐵','公車','計程車','火車','租車','其他交通'],dining:['早餐','午餐','晚餐','咖啡飲料','點心宵夜','其他餐飲'],shopping:['伴手禮','服飾','美妝藥妝','生活用品','電子用品','其他購物'],activities:['景點門票','展覽','表演','體驗活動','其他娛樂'],visa:['簽證','護照','保險','其他證件'],todos:['行前準備','證件文件','預訂事項','其他待辦'],packing:['證件','衣物','盥洗用品','電子用品','藥品','其他行李']};
+const homeCategories={places:placeCategories,itinerary:Object.keys(homeItineraryTypes),flights:['去程','回程','轉機','其他機票'],lodging:['飯店','民宿','公寓','青年旅館','其他住宿'],transport:['地鐵','公車','計程車','火車','租車','機車','其他交通'],dining:['早餐','午餐','晚餐','咖啡飲料','點心宵夜','其他餐飲'],shopping:['伴手禮','服飾','美妝藥妝','生活用品','電子用品','其他購物'],activities:['景點門票','展覽','表演','體驗活動','其他娛樂'],visa:['簽證','護照','保險','其他證件'],todos:['行前準備','證件文件','預訂事項','其他待辦'],packing:['證件','衣物','盥洗用品','電子用品','藥品','其他行李']};
 let homeBusy=false;
 function refreshHomeTrips(){
   const el=$('homeTrip'),value=el.value;el.replaceChildren(new Option('請選擇旅行',''));
