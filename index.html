@@ -649,26 +649,6 @@ dialog.photo-dialog{width:min(920px,calc(100vw - 24px));max-height:calc(100dvh -
 .day-tab{min-width:92px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow);border-color:var(--line)}
 .day-tab strong{font-size:14px}
 
-/* List / map toggle */
-.pane-toggle{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 16px}
-.pane-btn{min-height:48px;padding:10px 12px;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);color:var(--ink);font-weight:650;font-size:15px}
-.pane-btn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.map-pane{display:grid;gap:14px}
-.stop-index{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
-.stop-index-item{display:flex;align-items:center;gap:10px;min-width:0;font-size:14px}
-.stop-num{flex-shrink:0;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:13px;font-weight:700}
-.stop-index-item[data-kind=dining] .stop-num{background:var(--ok-ink)}
-.stop-index-item[data-kind=shopping] .stop-num{background:var(--shopping-ink)}
-.stop-index-item[data-kind=activities] .stop-num{background:var(--activities-ink)}
-.stop-index-item[data-kind=hotel] .stop-num{background:var(--hotel-ink)}
-.stop-index-title{min-width:0;overflow-wrap:anywhere}
-.stop-index-time{margin-left:auto;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
-.pane-primary{display:block;text-align:center;text-decoration:none;min-height:48px;padding:13px 16px;border-radius:14px;background:var(--accent);color:var(--on-accent)!important;font-weight:700}
-.pane-primary:hover{background:var(--accent-hover)}
-.pane-secondary{min-height:48px;padding:12px 16px;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);color:var(--ink);font-weight:650}
-.pane-secondary:hover{background:var(--surface-3)}
-
-
 /* ---------- Timeline rows: time | tag + title | optional amount ---------- */
 .day-head{display:flex;align-items:center;gap:14px;min-width:0}
 .day-badge{flex-shrink:0;display:grid;place-items:center;align-content:center;width:54px;height:56px;border-radius:14px;background:var(--accent);color:var(--on-accent);line-height:1.1}
@@ -700,6 +680,8 @@ dialog.photo-dialog{width:min(920px,calc(100vw - 24px));max-height:calc(100dvh -
   .stop-head{flex-wrap:wrap;gap:4px 8px}
 }
 
+.place-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}
+.quick-extra>summary{color:var(--accent-text);font-size:13px;font-weight:600}
 /* Phone / tablet: bottom tab bar */
 @media(max-width:900px){
   .workspace-sidebar{padding:0;border:0;background:none;border-radius:0}
@@ -720,7 +702,6 @@ dialog.photo-dialog{width:min(920px,calc(100vw - 24px));max-height:calc(100dvh -
 }
 @media(max-width:600px){
   .card{padding:16px;border-radius:16px}
-  .stop-index{grid-template-columns:minmax(0,1fr)}
   .day-tab{min-width:84px}
 }
 </style>
@@ -1583,6 +1564,17 @@ function mapLink(place){
   link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place);
   link.target='_blank';link.rel='noopener noreferrer';link.setAttribute('aria-label',place+'，在 Google Maps 開啟');return link;
 }
+function placeMapUrl(place){
+  const parts=place.split(/\s*→\s*/).filter(Boolean);
+  if(parts.length>=2)return 'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(parts[0])+'&destination='+encodeURIComponent(parts.at(-1));
+  return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(place);
+}
+function placeRow(place){
+  const wrap=node('p',undefined,'place-row');
+  wrap.append(node('span','地點：'+place));
+  const a=node('a','在地圖開啟 ↗','map-link');a.href=placeMapUrl(place);a.target='_blank';a.rel='noopener noreferrer';a.setAttribute('aria-label',place+'，在 Google Maps 開啟');
+  wrap.append(a);return wrap;
+}
 function setFormOpen(open){
   $('recordForm').hidden=!open;$('showFormBtn').setAttribute('aria-expanded',String(open));$('showFormBtn').textContent=open?'收起表單':'＋ 新增';
 }
@@ -2092,10 +2084,9 @@ function renderQuickRecords(items){
       if(shared)card.append(node('span','每日行程','expense-origin'));
       const meta=[safeString(item.data.detail,160,''),safeString(item.data.time,5,'')].filter(Boolean).join(' · ');
       const details=node('details',undefined,'quick-extra');
-      details.append(node('summary',shared?'查看行程資料':'詳細資料'));
-      const overview=shared?details:card;
-      if(meta)overview.append(node('p',meta,'quick-saved-meta'));
-      if(item.data.location)overview.append(mapLink(safeString(item.data.location,160,'')));
+      details.append(node('summary','詳細資料'));
+      if(meta)card.append(node('p',meta,'quick-saved-meta'));
+      if(item.data.location)details.append(placeRow(safeString(item.data.location,160,'')));
       for(const [label,key] of [['結束時間','endTime'],['預約編號','reference'],['備註','notes']]){
         if(item.data[key])details.append(node('p',label+'：'+safeString(item.data[key],key==='notes'?2000:160,'')));
       }
@@ -2185,23 +2176,13 @@ function renderItineraryTimeline(items){
   for(const date of dates){const tab=dayTab(date);addTab(date,tab.text.replace(/ (.)$/,'（$1）'),(tab.n?'Day '+tab.n+' · ':'')+(groups.get(date)?.length||0)+' 站');}
   if(hasUndated)addTab('undated','未排日期',groups.get('未排日期').length+' 站');
   fragment.append(tabs);
-  const singleDay=validDate(view);
-  if(singleDay){
-    const seg=node('div',undefined,'pane-toggle');seg.setAttribute('role','group');seg.setAttribute('aria-label','顯示方式');
-    for(const [key,label] of [['list','📋 景點清單'],['map','🗺️ 地圖／導航']]){
-      const b=node('button',label,'pane-btn');b.type='button';b.setAttribute('aria-pressed',String(dayPane===key));
-      b.addEventListener('click',()=>{if(dayPane!==key){dayPane=key;renderEntries();}});seg.append(b);
-    }
-    fragment.append(seg);
-  }
   const days=view==='all'?[...groups.keys()]:view==='undated'?['未排日期']:[view];
-  for(const date of days)fragment.append(renderItineraryDay(date,groups.get(date)||[],singleDay&&dayPane==='map'));
+  for(const date of days)fragment.append(renderItineraryDay(date,groups.get(date)||[]));
   if(!days.length)fragment.append(node('p','還沒有行程，按右上角「新增」建立第一站。','empty'));
   $('recordCount').textContent=(view==='all'?all.length:(groups.get(view==='undated'?'未排日期':view)||[]).length)+' 站';
   $('recordList').replaceChildren(fragment);
 }
-let dayPane='list';
-function renderItineraryDay(date,stops,mapPane=false){
+function renderItineraryDay(date,stops){
   const section=node('section',undefined,'day');
   const dayEntries=entryDocs.filter(x=>dayOf(x)===date&&(isItineraryEntry(x.data)||x.data.module==='transport'));
   const stats=calculateExpenseTotals(dayEntries);
@@ -2230,7 +2211,6 @@ function renderItineraryDay(date,stops,mapPane=false){
     summary.append(link);
   }
   section.append(summary);
-  if(mapPane){section.append(renderDayMapPane(date,stops,places));return section;}
   const matched=new Set();
   if(stops.length){
     const list=node('ol',undefined,'stops');
@@ -2252,34 +2232,6 @@ function renderItineraryDay(date,stops,mapPane=false){
   add.addEventListener('click',()=>{if(!abandonDraft())return;resetRecordForm();setFormOpen(true);if(validDate(date))$('entry_date').value=date;focusEntryInput();});
   section.append(add);
   return section;
-}
-function dayRouteUrl(places){
-  if(places.length<2)return '';
-  const via=places.slice(1,-1).slice(0,8);
-  return 'https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(places[0])+'&destination='+encodeURIComponent(places.at(-1))+(via.length?'&waypoints='+via.map(p=>encodeURIComponent(p)).join('%7C'):'');
-}
-function renderDayMapPane(date,stops,places){
-  const pane=node('div',undefined,'map-pane');
-  if(!stops.length){pane.append(node('p','這一天還沒有站點，先到「景點清單」新增。','empty'));return pane;}
-  const ol=node('ol',undefined,'stop-index');
-  stops.forEach((item,i)=>{
-    const kind=stopKind(item.data),li=node('li',undefined,'stop-index-item');li.dataset.kind=kind;
-    li.append(node('span',String(i+1),'stop-num'),node('span',safeString(item.data.title,160,'未命名行程'),'stop-index-title'));
-    const t=timeToMinutes(item.data.time)!==null?item.data.time:'';
-    if(t)li.append(node('span',t,'stop-index-time'));
-    ol.append(li);
-  });
-  pane.append(ol);
-  const url=dayRouteUrl(places);
-  if(url){const a=node('a','開啟 Google Maps 整日路線 ↗','route-map-link pane-primary');a.href=url;a.target='_blank';a.rel='noopener noreferrer';pane.append(a);}
-  else pane.append(node('p','至少兩個站點都填寫「地點」，才能產生整日路線。','hint'));
-  const copy=node('button','複製當日行程','pane-secondary');copy.type='button';
-  copy.addEventListener('click',async()=>{
-    const text=dayHeading(date)+'\n'+stops.map((x,i)=>(i+1)+'. '+(timeToMinutes(x.data.time)!==null?x.data.time+' ':'')+safeString(x.data.title,160,'未命名行程')+(x.data.location?'（'+safeString(x.data.location,160,'')+'）':'')).join('\n');
-    try{await navigator.clipboard.writeText(text);toast('已複製當日行程。');}catch{toast('無法自動複製，請手動選取文字。');}
-  });
-  pane.append(copy);
-  return pane;
 }
 function renderStopRow(item){
   const data=item.data,kind=stopKind(data),open=openStops.has(item.id);
@@ -2582,11 +2534,13 @@ function renderEntriesCore() {
       if(field.key==='title' || field.key==='currency')continue;
       const value=entryField(item.data,field.key);
       if(value===undefined || value==='')continue;
-      const dd=node('dd');if(field.key==='amount')dd.textContent=formatExpense(item.data);else if(field.key==='location' && item.data.module!=='flights')dd.append(mapLink(safeString(value,160,'')));else dd.textContent=field.type==='number'?String(Number.isInteger(value)?value:1):safeString(value,field.max || 160,'');dl.append(node('dt',field.label),dd);
+      const dd=node('dd');if(field.key==='amount')dd.textContent=formatExpense(item.data);else if(field.key==='location' && item.data.module!=='flights'){const place=safeString(value,160,'');dd.append(node('span',place),document.createTextNode(' '));const a=node('a','在地圖開啟 ↗','map-link');a.href=placeMapUrl(place);a.target='_blank';a.rel='noopener noreferrer';dd.append(a);}else dd.textContent=field.type==='number'?String(Number.isInteger(value)?value:1):safeString(value,field.max || 160,'');dl.append(node('dt',field.label),dd);
     }
     if(item.data.showInItinerary){
       card.append(node('span','每日行程','expense-origin'),node('p',formatExpense(item.data)||'未填金額','expense-amount'));
-      const details=node('details',undefined,'quick-extra');details.append(node('summary','查看行程資料'),dl);card.append(details);
+      const details=node('details',undefined,'quick-extra');details.append(node('summary','詳細資料'),dl);card.append(details);
+    }else if(activeModule==='transport'&&dl.children.length){
+      const details=node('details',undefined,'quick-extra');details.append(node('summary','詳細資料'),dl);card.append(details);
     }else card.append(dl);
     {const block=attachmentBlock(item.data);if(block)card.append(block);}
     if(item.pending)card.append(node('p','等待雲端確認…','hint'));
