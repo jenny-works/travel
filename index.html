@@ -682,6 +682,20 @@ dialog.photo-dialog{width:min(920px,calc(100vw - 24px));max-height:calc(100dvh -
 
 .place-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:6px 0 0;font-size:13px;overflow-wrap:anywhere}
 .quick-extra>summary{color:var(--accent-text);font-size:13px;font-weight:600}
+
+.calendar-weather{display:block;font-size:11px;color:var(--muted);white-space:nowrap;margin:1px 0 2px;line-height:1.3}
+.weather-body{display:grid;gap:2px;padding:0 0 14px}
+.weather-place{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.weather-row{display:grid;grid-template-columns:78px 26px minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:8px 6px;border-top:1px solid var(--line);font-size:13px;border-radius:8px}
+.weather-row:first-of-type{border-top:0}
+.weather-row.is-selected{background:var(--accent-soft)}
+.weather-row .w-date{font-weight:650;font-variant-numeric:tabular-nums}
+.weather-row .w-icon{font-size:18px;text-align:center}
+.weather-row .w-desc{color:var(--muted);min-width:0}
+.weather-row .w-temp{font-weight:650;font-variant-numeric:tabular-nums}
+.weather-row .w-rain{font-size:12px;color:var(--muted);min-width:44px;text-align:right}
+.weather-row.is-wet .w-rain{color:var(--accent-text);font-weight:650}
+.weather-reload{justify-self:start;margin-top:8px;min-height:36px;padding:6px 14px;font-size:13px}
 /* Phone / tablet: bottom tab bar */
 @media(max-width:900px){
   .workspace-sidebar{padding:0;border:0;background:none;border-radius:0}
@@ -1733,8 +1747,87 @@ function calendarLegend(){
   for(const [module,label] of [['itinerary','一般行程'],['airport','機場'],['hotel','飯店'],['transport','交通'],['dining','餐飲'],['shopping','購物'],['activities','娛樂']]){const chip=node('span',label,'legend-chip');chip.dataset.module=module;box.append(chip);}
   return box;
 }
+// ---------- Weather (Open-Meteo, no key needed) ----------
+const weatherCache=new Map();
+function weatherInfo(code){
+  if(code===0)return ['☀️','晴'];
+  if(code<=2)return ['🌤️','晴時多雲'];
+  if(code===3)return ['☁️','陰'];
+  if(code===45||code===48)return ['🌫️','霧'];
+  if(code>=51&&code<=57)return ['🌦️','毛毛雨'];
+  if(code>=61&&code<=67)return ['🌧️','雨'];
+  if(code>=71&&code<=77)return ['🌨️','雪'];
+  if(code>=80&&code<=82)return ['🌦️','陣雨'];
+  if(code===85||code===86)return ['🌨️','陣雪'];
+  if(code>=95)return ['⛈️','雷雨'];
+  return ['🌡️','—'];
+}
+async function loadWeather(tripId,destination,force=false){
+  const cached=weatherCache.get(tripId);
+  if(!force&&cached&&(cached.state==='loading'||Date.now()-cached.at<(cached.state==='ok'?1800000:300000)))return;
+  const entry={state:'loading',at:Date.now(),days:new Map(),place:''};weatherCache.set(tripId,entry);
+  try{
+    const dest=safeString(destination,120,'');
+    const parts=[...new Set([...dest.split(/[・·,，、/／\s]+/).filter(Boolean).reverse(),dest])].slice(0,4);
+    let loc=null,fallback=null;
+    for(const name of parts){
+      const r=await fetch('https://geocoding-api.open-meteo.com/v1/search?count=3&language=zh&format=json&name='+encodeURIComponent(name));
+      if(!r.ok)continue;
+      const results=(await r.json()).results||[];
+      const city=results.find(x=>String(x.feature_code||'').startsWith('PPL'));
+      if(city){loc=city;break;}
+      if(!fallback&&results[0])fallback=results[0];
+    }
+    loc=loc||fallback;
+    if(!loc)entry.state='nolocation';
+    else{
+      const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+loc.latitude+'&longitude='+loc.longitude+'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=16');
+      if(!r.ok)throw new Error('weather');
+      const d=(await r.json()).daily;
+      d.time.forEach((date,i)=>entry.days.set(date,{code:d.weather_code[i],max:d.temperature_2m_max[i],min:d.temperature_2m_min[i],rain:d.precipitation_probability_max[i]}));
+      entry.place=[loc.name,loc.admin1].filter(Boolean).join('，');entry.state='ok';
+    }
+  }catch{entry.state='error';}
+  entry.at=Date.now();
+  if(selectedTripId===tripId&&$('calendarArea')&&!$('calendarArea').closest('[hidden]'))renderCalendar();
+}
+function weatherForDate(date){return weatherCache.get(selectedTripId)?.days.get(date)||null;}
+function renderWeatherBox(trip){
+  const box=node('details',undefined,'calendar-extra');
+  box.append(node('summary','🌤️ 天氣預報'));
+  const entry=weatherCache.get(selectedTripId);
+  const body=node('div',undefined,'weather-body');
+  if(!trip.destination)body.append(node('p','請先在旅行設定填寫目的地，才能查詢天氣。','hint'));
+  else if(!entry||entry.state==='loading')body.append(node('p','正在查詢天氣…','hint'));
+  else if(entry.state==='nolocation')body.append(node('p','找不到「'+safeString(trip.destination,120,'')+'」的位置，請把目的地改成城市名稱（例如：京都）。','hint'));
+  else if(entry.state==='error')body.append(node('p','暫時無法取得天氣資料。','hint'));
+  else{
+    const keys=[...entry.days.keys()];
+    const start=validDate(trip.startDate||'')?trip.startDate:keys[0],end=validDate(trip.endDate||'')?trip.endDate:keys[Math.min(6,keys.length-1)];
+    const shown=keys.filter(k=>k>=start&&k<=end);
+    body.append(node('p',(entry.place||'目的地')+' · 當地時間','weather-place'));
+    for(const date of shown){
+      const w=entry.days.get(date),[icon,label]=weatherInfo(w.code);
+      const wd='日一二三四五六'[new Date(date+'T12:00:00').getDay()];
+      const row=node('div',undefined,'weather-row'+(date===calendarDay?' is-selected':'')+(w.rain>=60?' is-wet':''));
+      row.append(node('span',date.slice(5).replace('-','/')+'（'+wd+'）','w-date'),node('span',icon,'w-icon'),node('span',label,'w-desc'),
+        node('span',Math.round(w.max)+'° / '+Math.round(w.min)+'°','w-temp'),node('span','💧'+(w.rain??'—')+'%','w-rain'));
+      body.append(row);
+    }
+    if(!shown.length)body.append(node('p','旅程日期不在預報範圍內（只提供今天起 16 天內），出發前再回來查看。','hint'));
+    else if(validDate(trip.endDate||'')&&trip.endDate>keys.at(-1))body.append(node('p','預報最多到 '+keys.at(-1).slice(5).replace('-','/')+'，之後的日期出發前再查看。','hint'));
+  }
+  const reload=node('button','重新查詢','secondary weather-reload');reload.type='button';
+  reload.addEventListener('click',()=>{loadWeather(selectedTripId,trip.destination,true);renderCalendar();});
+  if(trip.destination)body.append(reload);
+  box.append(body);
+  box.open=!calendarClosed.has('weather');
+  box.addEventListener('toggle',()=>{if(!box.isConnected)return;if(box.open)calendarClosed.delete('weather');else calendarClosed.add('weather');});
+  return box;
+}
 function renderCalendar(){
   const trip=tripsById.get(selectedTripId) || {};
+  if(trip.destination)loadWeather(selectedTripId,trip.destination);
   if(!calendarMonth){
     const dates=itineraryGroups(entryDocs).map(([date])=>date).filter(validDate);
     calendarDay=validDate(trip.startDate || '')?trip.startDate:dates[0] || dateKey(new Date());calendarMonth=calendarDay.slice(0,7);
@@ -1756,6 +1849,7 @@ function renderCalendar(){
     const cell=node('div',undefined,'calendar-cell'+(date===calendarDay?' selected':'')+(trip.startDate && trip.endDate && date>=trip.startDate && date<=trip.endDate?' in-trip':''));
     const button=node('button',String(day),'calendar-date');button.type='button';button.setAttribute('aria-label',date+`，${events.length} 筆安排`);button.setAttribute('aria-pressed',String(date===calendarDay));if(date===dateKey(new Date()))button.setAttribute('aria-current','date');
     button.addEventListener('click',()=>{calendarDay=date;renderCalendar();$('calendarAgenda').scrollIntoView({block:'nearest',behavior:'smooth'});});cell.append(button);
+    {const w=weatherForDate(date);if(w){const wi=weatherInfo(w.code);const chip=node('span',wi[0]+' '+Math.round(w.max)+'°','calendar-weather');chip.title=wi[1]+'，最高 '+Math.round(w.max)+'° / 最低 '+Math.round(w.min)+'°，降雨機率 '+(w.rain??'—')+'%';cell.append(chip);}}
     for(const item of events.slice(0,3)){const event=node('button',`${item.data.time || ''} ${safeString(item.data.title,160,'未命名')}`.trim(),'calendar-event');event.type='button';event.dataset.module=item.data.module==='itinerary'&&item.data.detail===itineraryAnchors.airport?'airport':item.data.module==='itinerary'&&item.data.detail===itineraryAnchors.hotel?'hotel':item.data.module;event.title=event.textContent;event.addEventListener('click',()=>jumpToEntry(item,'itinerary'));cell.append(event);}
     if(events.length>3){const more=node('button',`＋ ${events.length-3} 筆`,'calendar-more');more.type='button';more.addEventListener('click',()=>{calendarDay=date;renderCalendar();$('calendarAgenda').scrollIntoView({block:'nearest'});});cell.append(more);}
     if(events.length)cell.append(node('span',events.length+' 筆','calendar-dot-count'));grid.append(cell);
@@ -1774,7 +1868,7 @@ function renderCalendar(){
   schedule.append(fragment);
   const side=node('aside',undefined,'calendar-side');
   side.setAttribute('aria-label','待辦與旅費');
-  side.append(todosBox,moneyBox);
+  side.append(renderWeatherBox(trip),todosBox,moneyBox);
   dashboard.append(schedule,side);
   $('calendarArea').replaceChildren(dashboard);
 }
